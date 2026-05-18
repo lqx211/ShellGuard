@@ -1,0 +1,2 @@
+#!/bin/zsh
+sudo cp sg1.0 /etc/zshenv
