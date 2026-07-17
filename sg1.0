@@ -1,5 +1,5 @@
-#!/bin/zsh
-# CUSTOM BEGIN
+# ---------- CUSTOM BEGIN
+
 # Android SDK platform-tools (macOS + Ubuntu fallback)
 if [ -d "$HOME/Library/Android/sdk/platform-tools" ]; then
 	android="$HOME/Library/Android/sdk/platform-tools"
@@ -18,7 +18,7 @@ fi
 
 # ===== BEGIN SHELL GUARD CONFIGURATION =====
 # Do not modify me... im a header.
-DB_DIR="$HOME/.bashdb"
+DB_DIR="$HOME/.zshdb"
 DB_MKFOLDER_IF_UEXIST=true
 
 CORE_ENABLE=true
@@ -29,8 +29,8 @@ TRAP_EXIT_ENABLE=true
 TRAP_TDBG_ENABLE=true
 TRAP_TDBG_CMD_ENABLE=true
 TRAP_TDBG_CMDBG_ENABLE=false # oh gosh don't enable this, thats a huge spam
-TRAP_INT_CMD=""
-TRAP_QUIT_CMD=""
+TRAP_INT_CMD=":"
+TRAP_QUIT_CMD=":"
 TRAP_EXIT_CMD=":"
 TRAP_TDBG_CMD_BG=":"
 TRAP_TDBG_CMD=":"
@@ -41,17 +41,25 @@ MCFG_TRAP_INT_CMD_DASH='Invalid value for TRAP_INT_CMD that make security void. 
 MCFG_TRAP_INT_CMD_DANGER_A='A dangerous value was set for'
 MCFG_TRAP_INT_CMD_DANGER_B='that will cause login failures. You may be locked out, please fix immediately!'
 
-SECU_ENFORCE=false # this is dangerous, only turn on if environment requires extreme security! (Need recovery mode to fix warnings!)
-SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL=false
+BLOCK_SSH=false
+
+SECU_STRICT_MODE=false # this is dangerous, only turn on if environment requires extreme security! (Need recovery mode to fix warnings!)
+SECU_DISABLE_BYPASS_SSH=true
+SECU_BYPASS_LOCAL_SHELL=true # set to true is great :)
+SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL=true
 SECU_TRAP_WHILE_PASSWD=true
 SECU_UTRAP_AFTER_SESSION=true
-SECU_PASSWD='0000000000000000000000000000000000000000000000000000000000000000'
+SECU_PASSWD='SHA256 hash should be here'
 SECU_ENABLE=false
 SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons, zsh has been locked to prevent attacks from suspicious applications.\n\n\e[0mEnter passphrase to continue: "
 # Please don't touch me... im a footer.
 # ===== END SHELL GUARD CONFIGURATION =====
 
 # ===== BEGIN SG CONFIGURATION HELP =====
+# SECU_BYPASS_LOCAL_SHELL: Allow bypassing passphrase prompt for local shell
+#   Default value: false
+# BLOCK_SSH: Block all SSH connections
+#   Default value: false
 # CORE_ENABLE: Enable Shell Guard. DO NOT SET TO FALSE UNLESS YOU KNOW WHAT YOU ARE DOING!!!!!
 #   Default value: true
 # DB_DIR: Shell Database Directory
@@ -83,11 +91,13 @@ SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons,
 # TRAP_TDBG_CMD_BG: Command that will be executed in background in every command (TRAPDEBUG)
 #	! More dangerous than TRAP_TDBG_CMD, be very careful
 #	Default value: ':'
-# SECU_ENFORCE: Enforce SG Security
+# SECU_STRICT_MODE: Turn on strict mode for security system (DANGEROUS)
 #	! This is dangerous. Turn on only if environment requires extreme security.
 #	! Requires Recovery Mode on macOS, or zsh -f (if you have backdoors, or you can't even reach to a shell)
 #	! Can be also fixed with chroot or recovery tools. You should add recovery options manually here.
 #	Default value: false
+# SECU_DISABLE_BYPASS_SSH: Disable bypassing passphrase prompt for SSH sessions (Higher than SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL)
+#	Default value: true
 # SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL: Allow bypassing passphrase prompt for non-interactive shell
 #	Default value: true
 # SECU_TRAP_WHILE_PASSWD: Trap INT, EXIT, QUIT during passphrase phrase
@@ -102,8 +112,8 @@ SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons,
 #	Default value: false
 # SECU_PASSWD_PROMPT: Prompt during passphrase phrase
 #	Default value: "\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons, zsh has been locked to prevent attacks from suspicious applications.\n\n\e[0mEnter passphrase to continue: "
-
-# ---------- ALIAS SECTION
+# ===== END SG CONFIGURATION HELP =====
+# ---------- ALIAS AND TRAPS SECTION
 
 alias please='echo -n "Really sure? (y/n) " && read n && [ "$n" = "y" ] && sudo'
 alias delete="rm"
@@ -117,8 +127,17 @@ alias ll='ls -l'
 alias ls='ls --color=auto'
 alias del='echo -e "\e[1mIm not Windows!\e[0m" && rm'
 alias attrib='echo -e "\e[1mIm not Windows!\e[0m" && chmod'
-alias format='echo -e "\e[1mIm not Windows! (and you are not allowed to format anything" #'
+alias format='echo -e "\e[1mIm not Windows! (and you are not allowed to format anything)\e[0m" #'
 
+str0='Warn: You may be locked out from shell. Please use macOS text editing tools or recovery tools to edit configurations manually.'
+
+# ---------- VAR PRESET
+# IS_SSH_SESSION
+if [[ -n "$SSH_CONNECTION" || -n "$SSH_CLIENT" || -n "$SSH_TTY" ]] ; then
+    IS_SSH_SESSION=true
+else
+    IS_SSH_SESSION=false
+fi
 
 # ---------- FUNCTIONS SECTION
 function call () {
@@ -136,14 +155,37 @@ if [ "$TRAP_TDBG_ENABLE" = true ]; then
 	typeset -r -f TRAPDEBUG
 fi
 
+
+# WARNING notification (caution icon)
+function w_warn() {
+    osascript -e "display notification \"$2\" with title \"⚠️ Warning\" subtitle \"$1\" sound name \"Glass\"" 2>&1 >/dev/null 
+}
+
+# NORMAL notification (info icon - no built-in "note" for notifications)
+function w_normal() {
+    osascript -e "display notification \"$2\" with title \"Shell Guard\" subtitle \"$1\" sound name \"Purr\"" 2>&1 >/dev/null 
+}
+
+# ERROR notification (critical)
+function w_error() {
+    osascript -e "display notification \"$2\" with title \"Shell Guard\" subtitle \"$1\" sound name \"Basso\"" 2>&1 >/dev/null 
+}
+
+# SUCCESS notification
+function w_success() {
+    osascript -e "display notification \"$2\" with title \"Shell Guard\" subtitle \"$1\" sound name \"Hero\"" 2>&1 >/dev/null 
+}
+
+
 function CHECK_MISSCFG () {
 	if [ "$TRAP_INT_CMD" = "-" ] && [ "$SECU_ENABLE" = true ] ; then
-		if [ "$SECU_ENFORCE" = true ]; then
+		if [ "$SECU_STRICT_MODE" = true ]; then
 			trap "echo -n '^C'" INT # Manually trap
 			trap "" QUIT
 			trap "" EXIT
 			echo -e "\e[1;91mFAIL: $MCFG_FAIL_ESW: $MCFG_TRAP_INT_CMD_DASH\e[0m"
-			echo -e "\e[1;93mWarn: You may be locked out from shell. Please use macOS text editing tools or recovery tools to edit configurations manually.\e[0m"
+			#echo -e "\e[1;93mWarn: You may be locked out from shell. Please use macOS text editing tools or recovery tools to edit configurations manually.\e[0m"
+            echo -e "\e[1;93m$str0\e[0m"
 			echo -e '\e[93m[!] Security Enforcement is ON. Press any key to exit.\e[0m'
 			read -r -s nothing
 			exit
@@ -155,11 +197,34 @@ function CHECK_MISSCFG () {
 		fi
 		echo -e "\e[93mWarn: $MCFG_DETECTED: $MCFG_TRAP_INT_CMD_DASH\e[0m"
 	fi
-	if [ "$TRAP_INT_CMD" = "exit" ]; then echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_INT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"; fi
-	if [ "$TRAP_QUIT_CMD" = "exit" ]; then echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_QUIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"; fi
-	if [ "$TRAP_EXIT_CMD" = "exit" ]; then echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_EXIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"; fi
+	if [ "$TRAP_INT_CMD" = "exit" ]; then
+        echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_INT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+        w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_INT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+    fi
+	if [ "$TRAP_QUIT_CMD" = "exit" ]; then
+        echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_QUIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+        w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_QUIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+    fi
+	if [ "$TRAP_EXIT_CMD" = "exit" ]; then
+        echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_EXIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+        w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_EXIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+    fi
 
 }
+
+function CHECK_BLOCKS(){
+    if [ "$BLOCK_SSH" = true ] && $IS_SSH_SESSION; then
+        echo -e "\e[1;91mSSH connections are blocked by Shell Guard policy.\e[0m"
+        echo -e "\e[93m[!] Policy violation. Press any key to exit.\e[0m"
+        w_warn "SSH session denied" "A SSH connection was detected and blocked by Shell Guard policy. Details: ${SSH_CONNECTION:-N/A}"
+        read -r -s nothing
+        exit 1
+    elif $IS_SSH_SESSION; then
+        #echo -e "\e[1;92mSSH session detected. Shell Guard is active.\e[0m"
+        w_normal "New SSH session has been launched.\nIP: ${SSH_CONNECTION:-N/A}\nUser: ${USER:-N/A}\nHost: ${HOSTNAME:-N/A}"
+    fi
+}
+
 
 function secu () {
 	local cmd oldp old_hash p1 p2 new_hash rcfile tmpfile backup awk_rc
@@ -352,18 +417,6 @@ function secu () {
 	esac
 }
 
-function SECU_DETECT_MOTHERFUCKER_TAYO() {
-	[ "$USER" = "/home/tayo" ] && \
-	echo -en "Motherfucker detected, exiting\n"
-	exit 0
-}
-
-function SECU_DETECT_TAMOS() {
-	ban-ip $(get_ssh_ip) 6h
-	echo -en "Fuck you tamos\n"
-	exit 0
-}
-
 function DB_MKFOLDER() {
 	mkdir -p "$DB_DIR"
 }
@@ -548,14 +601,16 @@ function SECU_PASSWD_ATTEMPT_FAIL() {
 	[ -f ~/.sumfail ] || echo 0 > ~/.sumfail
 	sumfail=$(cat ~/.sumfail)
 	sumfail=$((sumfail + 1))
+	w_error "Login failed" "Failed attempt on $(date +'%Y-%m-%d'), $(date +'%H:%M:%S'). Total: $sumfail"
 	echo $sumfail > ~/.sumfail
 	echo Failed!
 	exit
 }
 
 function SECU_PASSWD_ATTEMPT_OK() {
+	w_success "Login succeeded" "Successful attempt on $(date +'%Y-%m-%d'), $(date +'%H:%M:%S').\nPID: $$"
 	local x0 x1 x2 fullname ip_en0 ip_en10 primary_ip lastlogin lastfail sumlogin sumfail
-	for i in {1..5}; do clear; done # lol just to make sure
+	#for i in {1..5}; do clear; done # lol just to make sure
 	if date -j -f '%a %b %d %T %Y' 'Sun Mar 7 00:00:00 2026' +%s >/dev/null 2>&1; then
 		x0="$(date -j -f '%a %b %d %T %Y' 'Sun Mar 7 00:00:00 2026' +%s)"
 	elif date -d 'Sun Mar 7 00:00:00 2026' +%s >/dev/null 2>&1; then
@@ -580,6 +635,7 @@ function SECU_PASSWD_ATTEMPT_OK() {
 	printf "OS: %s %s (%s)\n" "$(sw_vers -productName)" "$(sw_vers -productVersion)" "$(sw_vers -buildVersion)"
 	uname -a
 	df -h $HOME
+	uptime	
 	echo -e "----------------------------------"
 	[ -f ~/.lastlogin ] && lastlogin=$(cat ~/.lastlogin) || lastlogin="N/A"
 	[ -f ~/.lastfail ] && lastfail=$(cat ~/.lastfail) || lastfail="N/A"
@@ -597,7 +653,7 @@ function SECU_PASSWD_ATTEMPT_OK() {
 	else
 		echo -e "\e[1;93mShell login protection is inactive.\e[00m"
 	fi
-	echo -e "\e[90m----------------------------------\e[0m"	
+	echo -e "\e[0m----------------------------------\e[0m"	
 }
 
 function SECU_SET_TRAP() {
@@ -631,29 +687,71 @@ function HXCALL_CMDS() {
 	case $1 in
 		0)	MAIN ;;
 		1)	SECURITY_MAIN ;;
-		2)	: ;;
+		2)	SECU_PASSWD_ATTEMPT_OK ;;
 		3)	: ;;
 		*)	: ;;
 	esac
 }
 
-function MAIN() {
-	clear
-	date > ~/.lastrun
-	CHECK_MISSCFG
-	[ "$DB_MKFOLDER_IF_UEXIST" = true ] && DB_MKFOLDER
-	if [ "$SECU_ENABLE" = true ]; then
-		HXCALL_CMDS 1
-	else
-		SECU_PASSWD_ATTEMPT_OK
-	fi	
-	CHECK_MISSCFG
+main() { # FIXED MAIN
+    # === ALWAYS RUN ===
+    date > ~/.lastrun
+    CHECK_MISSCFG
+    CHECK_BLOCKS
+    [ "$DB_MKFOLDER_IF_UEXIST" = true ] && DB_MKFOLDER
+    
+    # === SECURITY CHECK ===
+    if [ "$SECU_ENABLE" = true ]; then
+        
+        # Condition 1: Local shell bypass
+        if [[ "$SECU_BYPASS_LOCAL_SHELL" == 'true' ]] && ! $IS_SSH_SESSION; then
+            SECU_PASSWD_ATTEMPT_OK
+            CHECK_MISSCFG
+            return 0  # Exit main successfully
+        fi
+        
+        # Condition 2: SSH non-interactive bypass
+        if [[ ! -o interactive ]] && [[ "$SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL" == 'true' ]] && $IS_SSH_SESSION; then
+            # Non-interactive SSH session - allow bypass
+            return 0  # Exit main without security
+        fi
+        
+        # Condition 3: No bypass matched - enforce security
+        HXCALL_CMDS 1
+        return $?  # Exit with HXCALL_CMDS return code
+        
+    else
+        # === SECURITY DISABLED ===
+        SECU_PASSWD_ATTEMPT_OK
+        CHECK_MISSCFG
+        return 0
+    fi
 }
-
 # ---------- MAIN SECTION
+#
 # Guard startup logic for interactive shells so non-interactive commands stay portable.
-if [ "$CORE_ENABLE" = 'true' ]; then
-	if [[ -o interactive ]] || [ "$SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL" = false ]; then HXCALL_CMDS 0; fi
-fi
+#
+#
+
+#if [ "$CORE_ENABLE" = 'true' ]; then
+#	if [[ -o interactive ]]; then
+#		# Allow bypass only for local interactive shells when explicitly enabled.
+#        echo '
+#		if [[ "$SECU_BYPASS_LOCAL_SHELL" == 'true' ]] && ! $IS_SSH_SESSION; then
+#            SECU_PASSWD_ATTEMPT_OK
+#		else
+#			HXCALL_CMDS 1
+#		fi
+#	else
+#		# Non-interactive shells stay quiet unless bypass is disabled or session is SSH.
+#		if [ "$SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL" = false ] || $IS_SSH_SESSION; then
+#			HXCALL_CMDS 1
+#		fi
+#        '
+#        MAIN
+#	fi
+#fi'>/dev/null
+
+[ "$CORE_ENABLE" = 'true' ] && main
 
 # ---------- USERSPACE FUNCTION SECTION
