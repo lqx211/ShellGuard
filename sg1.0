@@ -1,3 +1,8 @@
+trap ':' INT
+trap ':' QUIT
+trap ':' EXIT
+trap ':' TERM
+
 # ---------- CUSTOM BEGIN
 
 # Android SDK platform-tools (macOS + Ubuntu fallback)
@@ -25,12 +30,14 @@ CORE_ENABLE=true
 
 TRAP_INT_ENABLE=true
 TRAP_QUIT_ENABLE=true
+TRAP_TERM_ENABLE=true
 TRAP_EXIT_ENABLE=true
 TRAP_TDBG_ENABLE=true
 TRAP_TDBG_CMD_ENABLE=true
 TRAP_TDBG_CMDBG_ENABLE=false # oh gosh don't enable this, thats a huge spam
 TRAP_INT_CMD=":"
 TRAP_QUIT_CMD=":"
+TRAP_TERM_CMD=":"
 TRAP_EXIT_CMD=":"
 TRAP_TDBG_CMD_BG=":"
 TRAP_TDBG_CMD=":"
@@ -46,10 +53,10 @@ BLOCK_SSH=false
 SECU_STRICT_MODE=false # this is dangerous, only turn on if environment requires extreme security! (Need recovery mode to fix warnings!)
 SECU_DISABLE_BYPASS_SSH=true
 SECU_BYPASS_LOCAL_SHELL=true # set to true is great :)
-SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL=true
+SECU_ALLOW_BYPASS_NON_INTERACTIVE_SHELL=false
 SECU_TRAP_WHILE_PASSWD=true
 SECU_UTRAP_AFTER_SESSION=true
-SECU_PASSWD='SHA256 hash should be here'
+SECU_PASSWD='8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92'
 SECU_ENABLE=false
 SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons, zsh has been locked to prevent attacks from suspicious applications.\n\n\e[0mEnter passphrase to continue: "
 # Please don't touch me... im a footer.
@@ -70,6 +77,8 @@ SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons,
 #	Default value: true
 # TRAP_QUIT_ENABLE: Enable trapping QUIT signals
 #	Default value: true
+# TRAP_TERM_ENABLE: Enable trapping TERM signals
+#   Default value: true
 # TRAP_EXIT_ENABLE: Enable trapping EXIT signals
 # 	Default value: true
 # TRAP_TDBG_ENABLE: Enable trapping TRAPDEBUG function
@@ -83,6 +92,8 @@ SECU_PASSWD_PROMPT="\e[1;92mShell Protection is on.\n\e[0;93mFor safety reasons,
 #	Default value: ''
 # TRAP_QUIT_CMD: Trap command for QUIT signals
 #	Default value: ''
+# TRAP_TERM_CMD: Trap command for TERM signals
+#   Default value: ''
 # TRAP_EXIT_CMD: Trap command for EXIT signals
 #	Default value: ''
 # TRAP_TDBG_CMD: Command that will be executed in every command (TRAPDEBUG)
@@ -205,6 +216,10 @@ function CHECK_MISSCFG () {
         echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_QUIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
         w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_QUIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
     fi
+    if [ "$TRAP_TERM_CMD" = "exit" ]; then
+        echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_TERM_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+        w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_TERM_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
+    fi
 	if [ "$TRAP_EXIT_CMD" = "exit" ]; then
         echo -e "\e[1;93mWARN: $MCFG_TRAP_INT_CMD_DANGER_A TRAP_EXIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
         w_warn "Misconfiguration detected" "$MCFG_TRAP_INT_CMD_DANGER_A TRAP_EXIT_CMD $MCFG_TRAP_INT_CMD_DANGER_B"
@@ -235,6 +250,7 @@ function secu () {
 			echo "SECU_ENABLE=$SECU_ENABLE"
 			echo "TRAP_INT_ENABLE=$TRAP_INT_ENABLE"
 			echo "TRAP_QUIT_ENABLE=$TRAP_QUIT_ENABLE"
+            echo "TRAP_TERM_ENABLE=$TRAP_TERM_ENABLE"
 			echo "TRAP_EXIT_ENABLE=$TRAP_EXIT_ENABLE"
 			echo "SECU_TRAP_WHILE_PASSWD=$SECU_TRAP_WHILE_PASSWD"
 			echo "SECU_UTRAP_AFTER_SESSION=$SECU_UTRAP_AFTER_SESSION"
@@ -754,4 +770,4 @@ main() { # FIXED MAIN
 
 [ "$CORE_ENABLE" = 'true' ] && main
 
-# ---------- USERSPACE FUNCTION SECTION
+# ---------- USERSPACE
